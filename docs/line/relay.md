@@ -106,7 +106,7 @@ RELAY_SECRET=your-64-char-hex-secret
 | POST | `/reply` | RELAY_SECRET | Send response via LINE Push API |
 | GET | `/content/:id` | RELAY_SECRET | Proxy LINE Content API (images) |
 | DELETE | `/messages` | RELAY_SECRET | Ack consumed messages |
-| GET | `/health` | none | Health check |
+| GET | `/health` | none | JSON health, queue depth, and timestamp |
 
 ---
 
@@ -156,7 +156,7 @@ RELAY_SECRET=your-64-char-hex-secret
 
 ```bash
 curl https://line-relay.your-subdomain.workers.dev/health
-# Expected: ok
+# Expected: {"service":"line-relay","version":"1.0.0","status":"ok",...}
 ```
 
 ### Check queued messages

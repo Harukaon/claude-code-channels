@@ -74,6 +74,63 @@ function json(data: unknown, status = 200): Response {
   })
 }
 
+const RELAY_VERSION = '1.0.0'
+const HEALTH_STARTED_AT_KEY = '_health:started-at'
+
+async function getStartedAt(queue: KVNamespace, now: number): Promise<number> {
+  const value = await queue.get(HEALTH_STARTED_AT_KEY)
+  const startedAt = Number(value)
+
+  if (Number.isFinite(startedAt) && startedAt > 0) {
+    return startedAt
+  }
+
+  await queue.put(HEALTH_STARTED_AT_KEY, String(now))
+  return now
+}
+
+async function countKeys(queue: KVNamespace, prefix: string): Promise<number> {
+  let count = 0
+  let cursor: string | undefined
+
+  do {
+    const page = await queue.list({ prefix, cursor })
+    count += page.keys.length
+    cursor = page.list_complete ? undefined : page.cursor
+  } while (cursor)
+
+  return count
+}
+
+async function handleHealth(env: Env): Promise<Response> {
+  const now = Date.now()
+
+  try {
+    const [startedAt, messageCount, unsendCount] = await Promise.all([
+      getStartedAt(env.LINE_QUEUE, now),
+      countKeys(env.LINE_QUEUE, 'msg:'),
+      countKeys(env.LINE_QUEUE, 'unsend:'),
+    ])
+
+    return json({
+      service: 'line-relay',
+      version: RELAY_VERSION,
+      status: 'ok',
+      uptime_seconds: Math.floor((now - startedAt) / 1000),
+      queue_depth: messageCount + unsendCount,
+      timestamp: new Date(now).toISOString(),
+    })
+  } catch (error) {
+    console.error('[health] failed', error)
+    return json({
+      service: 'line-relay',
+      version: RELAY_VERSION,
+      status: 'degraded',
+      timestamp: new Date(now).toISOString(),
+    }, 503)
+  }
+}
+
 // ── Handlers ───────────────────────────────────────────────
 
 async function handleWebhook(request: Request, env: Env): Promise<Response> {
@@ -150,6 +207,9 @@ async function handleGetMessages(request: Request, env: Env): Promise<Response> 
     const messages: QueuedMessage[] = []
 
     for (const key of allKeys.keys) {
+      if (!key.name.startsWith('msg:') && !key.name.startsWith('unsend:')) {
+        continue
+      }
       const val = await env.LINE_QUEUE.get(key.name)
       if (val) {
         try {
@@ -267,7 +327,7 @@ export default {
     const path = url.pathname
 
     if (path === '/health' || path === '/') {
-      return new Response('ok')
+      return handleHealth(env)
     }
 
     if (path === '/webhook' && request.method === 'POST') {

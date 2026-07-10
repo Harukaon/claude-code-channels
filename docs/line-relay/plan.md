@@ -51,7 +51,7 @@ docs/line/
 | POST | `/reply` | RELAY_SECRET | Send response via LINE Push API |
 | GET | `/content/:id` | RELAY_SECRET | Proxy LINE Content API (images) |
 | DELETE | `/messages` | RELAY_SECRET | Ack consumed messages |
-| GET | `/health` | none | Health check |
+| GET | `/health` | none | JSON health, queue depth, and timestamp |
 
 ### Secrets (Cloudflare Workers)
 
